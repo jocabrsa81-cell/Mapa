@@ -113,6 +113,10 @@
   #rbt { font-size: 17px; font-weight: 800; }
   #rbn { font-size: 12px; opacity: .8; margin-top: 2px; }
   #rbp { font-size: 13px; margin-top: 4px; color: #9cc3ff; }
+  #rba { font-size: 13px; margin-top: 6px; padding-top: 6px; border-top: 1px solid #2c3238; display: flex; align-items: center; gap: 8px; }
+  #rba span { flex: 1; }
+  #rba b.mais { color: #ff8a80; } #rba b.menos { color: #7bd88f; }
+  #rb #rbA { margin: 0; padding: 7px 12px; background: #5f6b77; font-size: 13px; }
   #rb button { background: #1a73e8; color: #fff; border: 0; border-radius: 10px; padding: 9px 14px; margin: 8px 8px 0 0; font-size: 14px; font-weight: 700; }
   #rb button.x { background: #b3261e; }
   #nb {
@@ -212,6 +216,7 @@
 </div>
 <div id="rb" hidden>
   <div id="rbt"></div><div id="rbn" hidden></div><div id="rbp" hidden></div>
+  <div id="rba" hidden><span id="rbaT"></span><button id="rbA">Usar esta</button></div>
   <div><button id="rbP">P perto do destino</button><button class="x" id="rbX">Parar</button></div>
 </div>
 <div id="pn" hidden>
@@ -370,6 +375,7 @@ const FR_DICT = [
   // Casa e Trabalho
   [/^🏠 Casa$/, '🏠 Maison'], [/^💼 Trabalho$/, '💼 Travail'],
   ['🏠 Casa · ', '🏠 Maison · '], ['💼 Trabalho · ', '💼 Travail · '],
+  ['Outra rota', 'Autre itinéraire'], [/^Usar esta$/, 'Utiliser'], ['mesmo tempo', 'même durée'], ['Rota alterada. ', 'Itinéraire modifié. '],
   ['nº ', 'n° ']
 ];
 function frTr(s) {
@@ -548,6 +554,9 @@ map.on('load', () => {
   map.moveLayer('nums', 'poi-pontos');
 
   // rota (por baixo dos números de porta e dos pontos) e ligações aos parques perto do destino
+  map.addSource('rota-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'rota-alt', type: 'line', source: 'rota-alt', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#6b7785', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 17, 7], 'line-opacity': 0.85, 'line-dasharray': [1.5, 1.2] } }, 'nums');
   map.addSource('rota', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'rota-borda', type: 'line', source: 'rota', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 6, 17, 14], 'line-opacity': 0.95 } }, 'nums');
@@ -1312,7 +1321,7 @@ nb.addEventListener('click', () => {
 });
 nbEstado();
 
-async function calcRota(ajusta, refaz) {
+async function calcRota(ajusta, refaz, mantem) {
   if (!dest || routeBusy) return;
   rbEl.hidden = false;
   if (!navigator.onLine) { if (!route) rbt.textContent = 'Sem rede: não dá para calcular a rota'; return; }
@@ -1322,12 +1331,44 @@ async function calcRota(ajusta, refaz) {
   try {
     const j = await pedido('https://api.tomtom.com/routing/1/calculateRoute/' + de[0].toFixed(5) + ',' + de[1].toFixed(5) + ':' +
       dest.lat.toFixed(5) + ',' + dest.lon.toFixed(5) + '/json?key=' + KEY_TT +
-      '&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&routeRepresentation=polyline&instructionsType=text&sectionType=traffic&sectionType=speedLimit');
-    const rt = j.routes && j.routes[0];
-    if (!rt) throw new Error('sem rota');
-    const pts = [];
-    rt.legs.forEach(l => l.points.forEach(p => pts.push([p.longitude, p.latitude])));
-    if (pts.length < 2) throw new Error('rota vazia');
+      '&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&routeRepresentation=polyline&instructionsType=text&sectionType=traffic&sectionType=speedLimit&maxAlternatives=1');
+    const rts = (j.routes || []).map(montaRota).filter(Boolean);
+    if (!rts.length) throw new Error('sem rota');
+    // atualização de 5 em 5 min: fica na rota que estás a seguir (mesmo que tenhas escolhido a alternativa)
+    let iP = 0;
+    if (mantem && route && rts.length > 1 && parecida(rts[1], route) > parecida(rts[0], route)) iP = 1;
+    const nova = rts[iP];
+    const outra = rts.length > 1 ? rts[1 - iP] : null;
+    nova.gi = 0; nova.nextTr = null;
+    route = nova;
+    routeAlt = (outra && parecida(outra, nova) < 0.8) ? outra : null; // quase igual: não vale a pena mostrar
+    routeT = Date.now(); offCnt = 0; progT = 0;
+    desenhaRotas();
+    const pts = route.pts;
+    if (ajusta) {
+      const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+      pts.forEach(p => b.extend(p));
+      follow = false; autoFit = true; rec.hidden = false;
+      map.fitBounds(b, { padding: { top: 90, bottom: 260, left: 40, right: 40 }, duration: 800, maxZoom: 16 });
+      setTimeout(() => { if (route && autoFit) { autoFit = false; follow = true; rec.hidden = true; if (last) apply(last); } }, 6000);
+    }
+    document.body.classList.add('rota');
+    try { document.getElementById('pn').hidden = true; } catch (e) {}
+    mostraRota(route.total);
+    if (!refaz) fala('Rota calculada. ' + falaTempo(route.tempo) + ', ' + falaDist(route.total) + '.');
+  } catch (e) {
+    if (!route) rbt.textContent = 'Rota falhou (' + (e.name === 'AbortError' ? 'tempo esgotado' : e.message) + ')';
+    else avisa('Não consegui atualizar a rota (' + (e.name === 'AbortError' ? 'tempo esgotado' : e.message) + ')');
+  }
+  routeBusy = false;
+}
+
+// ---- rota alternativa: a segunda rota da TomTom, com a diferença de tempo ----
+let routeAlt = null;
+function montaRota(rt) {
+  const pts = [];
+  (rt.legs || []).forEach(l => l.points.forEach(p => pts.push([p.longitude, p.latitude])));
+  if (pts.length < 2) return null;
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + geoDist(pts[i - 1], pts[i]));
     const sm = rt.summary || {};
@@ -1360,26 +1401,71 @@ async function calcRota(ajusta, refaz) {
       else cor = '#f2c200';
       tr.push({ a: cum[a], b: cum[b], cor, cat, delay: x.delayInSeconds || 0, v, p0: pts[a] });
     });
-    route = { pts, cum, total: cum[cum.length - 1], tempo: sm.travelTimeInSeconds || 0, atraso: sm.trafficDelayInSeconds || 0, ins, gi: 0, tr, nextTr: null, lims };
-    routeT = Date.now(); offCnt = 0; progT = 0;
-    map.getSource('rota').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts } });
-    if (ajusta) {
-      const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
-      pts.forEach(p => b.extend(p));
-      follow = false; autoFit = true; rec.hidden = false;
-      map.fitBounds(b, { padding: { top: 90, bottom: 260, left: 40, right: 40 }, duration: 800, maxZoom: 16 });
-      setTimeout(() => { if (route && autoFit) { autoFit = false; follow = true; rec.hidden = true; if (last) apply(last); } }, 6000);
-    }
-    document.body.classList.add('rota');
-    try { document.getElementById('pn').hidden = true; } catch (e) {}
-    mostraRota(route.total);
-    if (!refaz) fala('Rota calculada. ' + falaTempo(route.tempo) + ', ' + falaDist(route.total) + '.');
-  } catch (e) {
-    if (!route) rbt.textContent = 'Rota falhou (' + (e.name === 'AbortError' ? 'tempo esgotado' : e.message) + ')';
-    else avisa('Não consegui atualizar a rota (' + (e.name === 'AbortError' ? 'tempo esgotado' : e.message) + ')');
-  }
-  routeBusy = false;
+  const vias = [];
+  ins.forEach(x => x.roads.forEach(r => { if (!vias.includes(r)) vias.push(r); }));
+  return { pts, cum, total: cum[cum.length - 1], tempo: sm.travelTimeInSeconds || 0, atraso: sm.trafficDelayInSeconds || 0, ins, gi: 0, tr, nextTr: null, lims, vias,
+    ruas: ins.map(x => x.street).filter(Boolean) };
 }
+// fração da rota a que fica a menos de 60 m da rota b (1 = iguais)
+function parecida(a, b) {
+  const passo = Math.max(1, Math.floor(a.pts.length / 60));
+  let n = 0, sim = 0;
+  for (let i = 0; i < a.pts.length; i += passo) {
+    n++;
+    const p = a.pts[i];
+    for (let k = 0; k < b.pts.length - 1; k++) { if (segDist(p, b.pts[k], b.pts[k + 1]).d < 60) { sim++; break; } }
+  }
+  return n ? sim / n : 0;
+}
+// nome curto da alternativa: as estradas que ela usa e a principal não (ex.: "via N31")
+function viaDe(alt, pri) {
+  const r = alt.vias.filter(v => !pri.vias.includes(v)).slice(0, 2);
+  if (r.length) return 'via ' + r.join(', ');
+  const ru = alt.ruas.filter(v => !pri.ruas.includes(v)).slice(0, 1);
+  return ru.length ? 'via ' + ru[0] : '';
+}
+function desenhaRotas() {
+  if (!ready) return;
+  map.getSource('rota').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.pts } });
+  map.getSource('rota-alt').setData(routeAlt ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeAlt.pts } } : { type: 'FeatureCollection', features: [] });
+}
+const rba = document.getElementById('rba'), rbaT = document.getElementById('rbaT');
+function mostraAlt() {
+  if (!route || !routeAlt) { rba.hidden = true; return; }
+  // compara o tempo que falta em cada uma, a partir de onde estás agora
+  const rest = route.trav != null && route.total > 0 ? route.tempo * (route.total - route.trav) / route.total : route.tempo;
+  let restA = routeAlt.tempo;
+  if (last) {
+    const pos = [last.coords.longitude, last.coords.latitude];
+    let bd = Infinity, bi = 0, bt = 0;
+    for (let i = 0; i < routeAlt.pts.length - 1; i++) { const r = segDist(pos, routeAlt.pts[i], routeAlt.pts[i + 1]); if (r.d < bd) { bd = r.d; bi = i; bt = r.t; } }
+    if (bd > 150) { // já seguiste pela outra: a alternativa deixou de servir
+      routeAlt = null; desenhaRotas(); rba.hidden = true; return;
+    }
+    const tA = routeAlt.cum[bi] + bt * (routeAlt.cum[bi + 1] - routeAlt.cum[bi]);
+    if (routeAlt.total > 0) restA = routeAlt.tempo * (routeAlt.total - tA) / routeAlt.total;
+  }
+  const dif = restA - rest;
+  const v = viaDe(routeAlt, route);
+  rbaT.textContent = '';
+  rbaT.appendChild(document.createTextNode('Outra rota' + (v ? ' (' + v + ')' : '') + ': '));
+  const b = document.createElement('b');
+  const m = Math.round(Math.abs(dif) / 60);
+  b.textContent = m < 1 ? 'mesmo tempo' : (dif > 0 ? '+' : '−') + m + ' min';
+  b.className = m < 1 ? '' : (dif > 0 ? 'mais' : 'menos');
+  rbaT.appendChild(b);
+  rba.hidden = false;
+}
+document.getElementById('rbA').addEventListener('click', () => {
+  if (!route || !routeAlt) return;
+  const velha = route;
+  route = routeAlt; route.gi = 0; route.nextTr = null; route.trav = null;
+  routeAlt = velha;
+  routeT = Date.now(); offCnt = 0; progT = 0;
+  desenhaRotas(); mostraRota(route.total);
+  fala('Rota alterada. ' + falaTempo(route.tempo) + ', ' + falaDist(route.total) + '.');
+});
+// ---- fim da rota alternativa ----
 
 // mostra tempo, distância e hora de chegada; "rest" = metros que faltam
 function mostraRota(rest) {
@@ -1392,6 +1478,7 @@ function mostraRota(rest) {
   if (route.nextTr) n.push(route.nextTr);
   if (dest && dest.aviso) n.push('⚠ número não encontrado, destino na rua');
   rbn.hidden = !n.length; rbn.textContent = n.join(' · ');
+  mostraAlt();
 }
 
 function segDist(p, a, b) {
@@ -1425,7 +1512,7 @@ function routeTick(pos, acc) {
   const lim = Math.max(60, (acc || 0) * 1.5);
   offCnt = best > lim ? offCnt + 1 : 0;
   if (offCnt >= 3 && Date.now() - routeT > 15000) { offCnt = 0; fala('A recalcular a rota.'); calcRota(false, true); return; }
-  if (Date.now() - routeT > 5 * 60 * 1000 && navigator.onLine) calcRota(false, true); // atualiza o trânsito de 5 em 5 min
+  if (Date.now() - routeT > 5 * 60 * 1000 && navigator.onLine) calcRota(false, true, true); // atualiza o trânsito de 5 em 5 min
 }
 
 function limpaParques() {
@@ -1467,7 +1554,8 @@ function parquesPerto() {
 
 document.getElementById('rbP').addEventListener('click', parquesPerto);
 document.getElementById('rbX').addEventListener('click', () => {
-  route = null; dest = null; autoFit = false;
+  route = null; routeAlt = null; dest = null; autoFit = false;
+  if (ready) map.getSource('rota-alt').setData({ type: 'FeatureCollection', features: [] });
   if (destMark) { destMark.remove(); destMark = null; }
   if (ready) map.getSource('rota').setData({ type: 'FeatureCollection', features: [] });
   document.body.classList.remove('rota');
