@@ -96,6 +96,8 @@
   #sq { flex: 1; min-width: 0; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 0; background: #fff; color: #14181c; }
   #sp button { background: #1a73e8; color: #fff; border: 0; border-radius: 10px; padding: 0 14px; font-size: 15px; font-weight: 700; }
   #sp button.x { background: #3a4048; }
+  #sp #sc { background: #3a4048; padding: 0 12px; font-size: 18px; }
+  #sr .it .nm { font-size: 12px; opacity: .7; }
   #sp .fav { display: flex; gap: 8px; margin-top: 8px; }
   #sp .fav button { padding: 10px 14px; flex: 1; }
   #sp .fav button.ed { flex: 0 0 auto; padding: 10px 12px; background: #3a4048; }
@@ -207,7 +209,8 @@
   <div><button id="pkOk">Confirmar aqui</button><button class="x" id="pkNo">Cancelar</button></div>
 </div>
 <div id="sp" hidden>
-  <div class="lin"><input id="sq" type="search" placeholder="Rua, número, localidade" autocomplete="off" enterkeyhint="search"><button id="sb">Procurar</button><button class="x" id="sx">X</button></div>
+  <div class="lin"><input id="sq" type="search" placeholder="Rua, número, localidade" autocomplete="off" enterkeyhint="search"><button id="sc" title="Ler morada da folha">📷</button><button id="sb">Procurar</button><button class="x" id="sx">X</button></div>
+  <input id="scf" type="file" accept="image/*" capture="environment" hidden>
   <div class="fav"><button id="fCasa">🏠 Casa</button><button class="ed" id="eCasa">✎</button><button id="fTrab">💼 Trabalho</button><button class="ed" id="eTrab">✎</button></div>
   <button id="sm" style="margin-top:8px;padding:10px 14px">Escolher no mapa</button>
   <button id="lg" style="margin-top:8px;padding:10px 14px">Idioma</button>
@@ -1205,6 +1208,113 @@ async function pesquisa() {
     });
   }
 }
+
+// ---- ler a morada da folha de entregas com a câmara ----
+// A leitura (Tesseract) corre no próprio telemóvel: a foto não é enviada para lado nenhum.
+// Só a morada que escolheres segue para a pesquisa, como se a tivesses escrito.
+const scBtn = document.getElementById('sc'), scFile = document.getElementById('scf');
+const OCR_JS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+let ocrLib = null;
+function ocrCarrega() {
+  if (ocrLib) return ocrLib;
+  ocrLib = new Promise((ok, falha) => {
+    const sc = document.createElement('script'); sc.src = OCR_JS;
+    sc.onload = () => ok(window.Tesseract); sc.onerror = () => { ocrLib = null; falha(new Error('sem rede para o leitor')); };
+    document.head.appendChild(sc);
+  });
+  return ocrLib;
+}
+function ocrMsg(t) { srEl.textContent = ''; const m = document.createElement('div'); m.className = 'msg'; m.textContent = t; srEl.appendChild(m); return m; }
+// fotos do telemóvel são enormes: reduz para no máximo 2000 px (mais rápido, lê igual)
+function ocrReduz(file) {
+  return new Promise((ok, falha) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); falha(new Error('imagem inválida')); };
+    img.src = url;
+  });
+}
+// encontra "rua + L-1234 CIDADE" no texto; corta a coluna da direita pelo espaço grande entre palavras
+function moradasDe(lines) {
+  const segs = lines.map(l => {
+    const ws = (l.words || []).filter(w => /[0-9A-Za-zÀ-ÿ]/.test(w.text || ''));
+    if (!ws.length) return '';
+    const hs = ws.map(w => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b);
+    const h = hs[Math.floor(hs.length / 2)] || 20;
+    const out = [ws[0].text];
+    for (let i = 1; i < ws.length; i++) {
+      if (ws[i].bbox.x0 - ws[i - 1].bbox.x1 > 2.2 * h) break; // espaço grande = outra coluna
+      out.push(ws[i].text);
+    }
+    return out.join(' ').replace(/^[^0-9A-Za-zÀ-ÿ]+/, '').trim();
+  });
+  const PAIS = { L: 'Luxembourg', F: 'France', B: 'Belgique', D: 'Deutschland' };
+  const res = [];
+  segs.forEach((s, i) => {
+    const m = s.match(/^([LFBD])\s?[-–—]\s?(\d{4,5})\s+(.+)$/);
+    if (!m) return;
+    const cid = [];
+    for (const t of m[3].split(/\s+/)) { if (/[a-zà-ÿ]/.test(t) || !/[A-ZÀ-Þ]/.test(t)) break; cid.push(t); }
+    if (!cid.length) return;
+    const cidade = cid.join(' ').replace(/[^A-ZÀ-Þ' -]+$/, '').toLowerCase().replace(/(^|[\s'-])\S/g, c => c.toUpperCase());
+    let rua = '', ir = -1;
+    for (let k = i - 1; k >= Math.max(0, i - 2); k--) { if (/[A-Za-zÀ-ÿ]{3}/.test(segs[k]) && !/^tel\b/i.test(segs[k])) { rua = segs[k]; ir = k; break; } }
+    if (!rua) return;
+    if (/KICHECHEF/i.test(segs.slice(Math.max(0, i - 4), i).join(' '))) return; // morada da empresa, no cabeçalho
+    let nome = '';
+    if (ir > 0 && !/livraison|confi|heure|d[ée]placement/i.test(segs[ir - 1])) nome = segs[ir - 1];
+    rua = rua.replace(/,\s*$/, '');
+    const q = rua + ', ' + m[2] + ' ' + cidade + ', ' + PAIS[m[1]];
+    if (!res.some(x => x.q === q)) res.push({ rua, cp: m[1] + '-' + m[2], cidade, nome, q });
+  });
+  return res;
+}
+scBtn.addEventListener('click', () => { scFile.value = ''; scFile.click(); });
+scFile.addEventListener('change', async () => {
+  const f = scFile.files && scFile.files[0];
+  if (!f) return;
+  sqEl.blur();
+  const m = ocrMsg(FR ? 'Lecture de la feuille…' : 'A ler a folha…');
+  let worker = null;
+  try {
+    const T = await ocrCarrega();
+    const img = await ocrReduz(f);
+    worker = await T.createWorker('fra', 1, {
+      logger: x => { if (x.status === 'recognizing text') m.textContent = (FR ? 'Lecture de la feuille… ' : 'A ler a folha… ') + Math.round(x.progress * 100) + '%'; }
+    });
+    const r = await worker.recognize(img, {}, { blocks: true, text: false });
+    const lines = [];
+    (r.data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => lines.push(l))));
+    lines.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+    const lista = moradasDe(lines);
+    if (!lista.length) {
+      m.textContent = FR ? 'Aucune adresse trouvée. Reprenez la photo plus près, feuille bien droite et avec une bonne lumière.'
+                         : 'Não encontrei moradas. Tira a foto mais de perto, com a folha direita e boa luz.';
+      return;
+    }
+    srEl.textContent = '';
+    const t = document.createElement('div'); t.className = 'msg';
+    t.textContent = FR ? 'Adresses trouvées. Touchez celle où vous allez :' : 'Moradas encontradas. Toca naquela para onde vais:';
+    srEl.appendChild(t);
+    lista.forEach(it => {
+      const d = document.createElement('div'); d.className = 'it';
+      d.appendChild(document.createTextNode('📍 ' + it.rua + ', ' + it.cp + ' ' + it.cidade));
+      if (it.nome) { const n = document.createElement('div'); n.className = 'nm'; n.textContent = it.nome; d.appendChild(n); }
+      d.addEventListener('click', () => { sqEl.value = it.q; pesquisa(); });
+      srEl.appendChild(d);
+    });
+  } catch (e) {
+    m.textContent = (FR ? 'La lecture a échoué (' : 'A leitura falhou (') + e.message + ')';
+  } finally {
+    if (worker) try { await worker.terminate(); } catch (e) {}
+  }
+});
+// ---- fim da leitura da folha ----
 
 // ---- Casa e Trabalho: um toque para ir; ✎ para guardar ou mudar a morada ----
 // Para guardar: toca no ✎, depois procura a morada e toca nela na lista (ou usa "Escolher no mapa").
