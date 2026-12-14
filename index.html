@@ -10,8 +10,10 @@
 <style>
   html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #map { position: fixed; inset: 0; }
+  #hudW { position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; align-items: stretch; }
+  #ds { background: #14181c; color: #fff; border: 0; border-radius: 14px; padding: 6px 12px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 10px rgba(0,0,0,.35); line-height: 1.2; }
+  #ds b { display: block; font-size: 22px; }
   #hud {
-    position: fixed; left: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     background: #14181c; color: #fff; border-radius: 14px; padding: 8px 14px 6px;
     text-align: center; min-width: 74px; box-shadow: 0 2px 10px rgba(0,0,0,.35);
   }
@@ -39,9 +41,9 @@
     font-size: 16px; font-weight: 700; box-shadow: 0 2px 10px rgba(0,0,0,.35);
   }
   #assin {
-    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0px + env(safe-area-inset-bottom, 0px));
     background: rgba(20,24,28,.7); color: #fff; font: 700 10px system-ui, sans-serif; letter-spacing: 1px;
-    padding: 2px 8px; border-radius: 8px; pointer-events: none; white-space: nowrap; z-index: 2;
+    padding: 1px 8px; border-radius: 8px 8px 0 0; pointer-events: none; white-space: nowrap; z-index: 2;
   }
   [hidden] { display: none !important; }
   #sv {
@@ -98,10 +100,12 @@
   #sp button.x { background: #3a4048; }
   #sp #sc { background: #3a4048; padding: 0 12px; font-size: 18px; }
   #sr .it .nm { font-size: 12px; opacity: .7; }
+  #sr .it .dt { font-size: 12px; color: #9cc3ff; margin-top: 2px; }
   /* câmara dentro da app (não abre a app da câmara, que fazia o Android fechar o browser por falta de memória) */
   #cam { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column; }
   #camV { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; }
   #camG { position: absolute; left: 6%; right: 6%; top: 12%; bottom: 22%; border: 2px dashed rgba(255,255,255,.6); border-radius: 10px; pointer-events: none; }
+  #camD { position: absolute; left: 0; right: 0; top: calc(12px + env(safe-area-inset-top, 0px)); text-align: center; color: #fff; font: 600 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
   #camB { display: flex; gap: 10px; padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px)); background: #14181c; }
   #camB button { flex: 1; background: #3a4048; color: #fff; border: 0; border-radius: 12px; padding: 14px 8px; font-size: 16px; font-weight: 700; }
   #camB #camOk { flex: 1.6; background: #1a73e8; }
@@ -199,7 +203,7 @@
 <body>
 <div id="map"></div>
 <div id="assin">MADE BY BR-JO</div>
-<div id="hud"><div id="spd">0</div><small>km/h<span id="lim"></span></small></div>
+<div id="hudW"><div id="hud"><div id="spd">0</div><small>km/h<span id="lim"></span></small></div><button id="ds"><b>☕</b>Descanso</button></div>
 <div id="chip">A aguardar GPS…</div>
 <div id="info" hidden></div>
 <div id="wx" hidden></div>
@@ -219,6 +223,7 @@
 <div id="cam" hidden>
   <video id="camV" playsinline muted autoplay></video>
   <div id="camG"></div>
+  <div id="camD">Toca no texto para focar · segura a 20–30 cm</div>
   <div id="camB"><button id="camGal">Galeria</button><button id="camOk">Tirar foto</button><button class="x" id="camX">Cancelar</button></div>
 </div>
 <div id="sp" hidden>
@@ -233,7 +238,7 @@
 <div id="rb" hidden>
   <div id="rbt"></div><div id="rbn" hidden></div><div id="rbp" hidden></div>
   <div id="rba" hidden><span id="rbaT"></span><button id="rbA">Usar esta</button></div>
-  <div><button id="rbP">P perto do destino</button><button class="x" id="rbX">Parar</button></div>
+  <div><button id="rbP">P perto do destino</button><button id="rbS" hidden>Sem paragem</button><button class="x" id="rbX">Parar</button></div>
 </div>
 <div id="pn" hidden>
   Guarda o mapa à volta do centro do ecrã, para usar com sinal fraco. Usa wifi.
@@ -392,6 +397,7 @@ const FR_DICT = [
   [/^🏠 Casa$/, '🏠 Maison'], [/^💼 Trabalho$/, '💼 Travail'],
   ['🏠 Casa · ', '🏠 Maison · '], ['💼 Trabalho · ', '💼 Travail · '],
   ['Outra rota', 'Autre itinéraire'], [/^Usar esta$/, 'Utiliser'], ['mesmo tempo', 'même durée'], ['Rota alterada. ', 'Itinéraire modifié. '],
+  [/^Descanso$/, 'Pause'], [/^Sem paragem$/, 'Sans arrêt'], ['Toca no texto para focar · segura a 20–30 cm', 'Touchez le texte pour la mise au point · tenez à 20–30 cm'],
   [/^Galeria$/, 'Galerie'], [/^Tirar foto$/, 'Prendre la photo'],
   ['nº ', 'n° ']
 ];
@@ -1301,7 +1307,7 @@ scBtn.addEventListener('click', async () => {
   camEl.hidden = false;
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } } });
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
     camV.srcObject = camStream;
     await camV.play().catch(() => {});
     // focagem contínua, se o telemóvel deixar
@@ -1315,12 +1321,34 @@ scBtn.addEventListener('click', async () => {
 });
 document.getElementById('camX').addEventListener('click', camFecha);
 document.getElementById('camGal').addEventListener('click', () => { camFecha(); scFile.value = ''; scFile.click(); });
-document.getElementById('camOk').addEventListener('click', () => {
+// tocar na imagem: foca nesse ponto (nos telemóveis que deixam)
+camV.addEventListener('click', async ev => {
+  if (!camStream) return;
+  const t = camStream.getVideoTracks()[0], r = camV.getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+  try { await t.applyConstraints({ advanced: [{ pointsOfInterest: [{ x, y }], focusMode: 'single-shot' }] }); } catch (e) {}
+  setTimeout(() => { try { t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {} }, 1500);
+});
+document.getElementById('camOk').addEventListener('click', async () => {
   const w = camV.videoWidth, h = camV.videoHeight;
-  if (!w || !h) return; // a câmara ainda não arrancou
-  const k = Math.min(1, 2000 / Math.max(w, h));
-  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-  c.getContext('2d').drawImage(camV, 0, 0, c.width, c.height);
+  if (!w || !h || !camStream) return; // a câmara ainda não arrancou
+  const ok = document.getElementById('camOk'); ok.disabled = true; ok.textContent = FR ? 'Mise au point…' : 'A focar…';
+  let c = null;
+  // 1.º: foto a sério pela câmara (foca antes de disparar e tem muito mais resolução que o vídeo)
+  try {
+    if (window.ImageCapture) {
+      const ic = new ImageCapture(camStream.getVideoTracks()[0]);
+      const blob = await Promise.race([ic.takePhoto(), new Promise((_, n) => setTimeout(() => n(new Error('lento')), 8000))]);
+      c = await ocrReduz(blob);
+    }
+  } catch (e) { c = null; }
+  // 2.º: se não der, usa a imagem do vídeo
+  if (!c) {
+    const k = Math.min(1, 2000 / Math.max(w, h));
+    c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(camV, 0, 0, c.width, c.height);
+  }
+  ok.disabled = false; ok.textContent = FR ? 'Prendre la photo' : 'Tirar foto';
   camFecha();
   ocrLe(c);
 });
@@ -1368,6 +1396,122 @@ async function ocrLe(img) {
   }
 }
 // ---- fim da leitura da folha ----
+
+// ---- Descanso: paragens (bombas, áreas de descanso, parques abertos, zonas comerciais) com desvio até 5 km ----
+// Com rota: a paragem entra como ponto de passagem e o destino principal fica. Sem rota: procura à volta (5 km).
+let paragem = null, paragemMark = null;
+const DS_MAX = 5000; // desvio máximo em metros
+const DS_CAT = [
+  { q: 'petrol station', cat: '7311', ic: '⛽' },
+  { q: 'rest area', cat: '7395', ic: '🛣️' },
+  { q: 'open parking area', cat: '7369', ic: '🅿️' },
+  { q: 'shopping center', cat: '7373', ic: '🛒' }
+];
+function paragemTira() {
+  paragem = null;
+  if (paragemMark) { paragemMark.remove(); paragemMark = null; }
+  document.getElementById('rbS').hidden = true;
+  if (route) mostraRota(route.trav != null ? Math.max(0, route.total - route.trav) : route.total);
+}
+async function pedidoPost(url, corpo) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal: ctl.signal });
+    if (!r.ok) throw new Error(r.status === 429 ? 'limite diário atingido' : 'HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+function dsItem(r, c, comRota) {
+  if (!r.position) return null;
+  const nome = (r.poi && r.poi.name) || c.q;
+  const loc = (r.address && (r.address.municipality || r.address.municipalitySubdivision)) || '';
+  const it = { nome: c.ic + ' ' + nome + (loc ? ' · ' + loc : ''), lat: r.position.lat, lon: r.position.lon };
+  if (comRota) {
+    it.desvioM = typeof r.detourDistance === 'number' ? r.detourDistance : null;
+    it.desvioS = typeof r.detourTime === 'number' ? r.detourTime : null;
+    it.aKm = typeof r.detourOffset === 'number' ? r.detourOffset : null;
+    if (it.desvioM != null ? it.desvioM > DS_MAX : (it.desvioS != null && it.desvioS > 420)) return null;
+  } else {
+    it.aKm = typeof r.dist === 'number' ? r.dist : null;
+    if (it.aKm != null && it.aKm > DS_MAX) return null;
+  }
+  return it;
+}
+async function dsProcura() {
+  spEl.hidden = false; sqEl.blur();
+  const m = ocrMsg(FR ? 'Recherche d\'arrêts…' : 'A procurar paragens…');
+  if (!navigator.onLine) { m.textContent = FR ? 'Pas de réseau.' : 'Sem rede: não dá para procurar.'; return; }
+  const pos = last ? [last.coords.longitude, last.coords.latitude] : [map.getCenter().lng, map.getCenter().lat];
+  const comRota = !!(route && dest);
+  let pontos = null;
+  if (comRota) { // só a parte da rota que falta, com no máximo ~1000 pontos
+    let i0 = 0;
+    if (route.trav != null) { while (i0 < route.cum.length - 2 && route.cum[i0 + 1] < route.trav) i0++; }
+    const resto = [pos].concat(route.pts.slice(i0 + 1));
+    const passo = Math.max(1, Math.ceil(resto.length / 1000));
+    pontos = resto.filter((p, i) => i % passo === 0 || i === resto.length - 1).map(p => ({ lat: p[1], lon: p[0] }));
+  }
+  const res = await Promise.all(DS_CAT.map(async c => {
+    try {
+      let j;
+      if (comRota) {
+        j = await pedidoPost('https://api.tomtom.com/search/2/searchAlongRoute/' + encodeURIComponent(c.q) + '.json?key=' + KEY_TT +
+          '&maxDetourTime=600&categorySet=' + c.cat + '&limit=20&spreadingMode=auto', { route: { points: pontos } });
+      } else {
+        j = await pedido('https://api.tomtom.com/search/2/categorySearch/' + encodeURIComponent(c.q) + '.json?key=' + KEY_TT +
+          '&lat=' + pos[1].toFixed(5) + '&lon=' + pos[0].toFixed(5) + '&radius=' + DS_MAX + '&categorySet=' + c.cat + '&limit=10');
+      }
+      return (j.results || []).map(r => dsItem(r, c, comRota)).filter(Boolean);
+    } catch (e) { return { erro: e.message }; }
+  }));
+  const erros = res.filter(r => r && r.erro).map(r => r.erro);
+  let lista = [].concat(...res.filter(Array.isArray));
+  lista = lista.filter((a, i) => lista.findIndex(b => geoDist([a.lon, a.lat], [b.lon, b.lat]) < 40) === i); // sem repetidos
+  lista.sort((a, b) => (a.aKm == null ? 1e9 : a.aKm) - (b.aKm == null ? 1e9 : b.aKm));
+  lista = lista.slice(0, 30);
+  srEl.textContent = '';
+  if (!lista.length) {
+    ocrMsg(erros.length ? (FR ? 'La recherche a échoué (' : 'A pesquisa falhou (') + erros[0] + ')'
+                        : (FR ? 'Aucun arrêt trouvé à moins de 5 km de détour.' : 'Nenhuma paragem com desvio até 5 km.'));
+    return;
+  }
+  const t = document.createElement('div'); t.className = 'msg';
+  t.textContent = comRota ? (FR ? 'Arrêts sur le trajet (détour ≤ 5 km). La destination reste :' : 'Paragens no caminho (desvio até 5 km). O destino fica:')
+                          : (FR ? 'Arrêts à moins de 5 km :' : 'Paragens até 5 km daqui:');
+  srEl.appendChild(t);
+  lista.forEach(it => {
+    const d = document.createElement('div'); d.className = 'it';
+    d.appendChild(document.createTextNode(it.nome));
+    const dt = document.createElement('div'); dt.className = 'dt';
+    const p = [];
+    if (it.aKm != null) p.push((FR ? 'à ' : 'a ') + fmtKm(it.aKm));
+    if (it.desvioM != null) p.push((FR ? 'détour +' : 'desvio +') + fmtKm(it.desvioM));
+    if (it.desvioS != null) p.push('+' + Math.max(1, Math.round(it.desvioS / 60)) + ' min');
+    dt.textContent = p.join(' · '); d.appendChild(dt);
+    d.addEventListener('click', () => dsEscolhe(it, comRota));
+    srEl.appendChild(d);
+  });
+}
+function dsEscolhe(it, comRota) {
+  spEl.hidden = true; srEl.textContent = '';
+  if (!comRota || !dest) { // sem rota: a paragem passa a ser o destino
+    defineDestino({ nome: it.nome, lat: it.lat, lon: it.lon, exato: true, aviso: false });
+    return;
+  }
+  paragemTira();
+  paragem = { nome: it.nome, lat: it.lat, lon: it.lon };
+  const el = document.createElement('div');
+  el.style.cssText = 'font-size:26px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))';
+  el.textContent = '☕';
+  paragemMark = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([it.lon, it.lat]).addTo(map);
+  document.getElementById('rbS').hidden = false;
+  route.trav = null;
+  calcRota(false, true).then(() => fala((FR ? 'Arrêt ajouté. ' : 'Paragem acrescentada. ') + (route ? falaTempo(route.tempo) + '.' : '')));
+}
+document.getElementById('ds').addEventListener('click', dsProcura);
+document.getElementById('rbS').addEventListener('click', () => { paragemTira(); if (route && dest) calcRota(false, true); });
+// ---- fim do Descanso ----
 
 // ---- Casa e Trabalho: um toque para ir; ✎ para guardar ou mudar a morada ----
 // Para guardar: toca no ✎, depois procura a morada e toca nela na lista (ou usa "Escolher no mapa").
@@ -1493,8 +1637,9 @@ async function calcRota(ajusta, refaz, mantem) {
   const de = last ? [last.coords.latitude, last.coords.longitude] : [map.getCenter().lat, map.getCenter().lng];
   try {
     const j = await pedido('https://api.tomtom.com/routing/1/calculateRoute/' + de[0].toFixed(5) + ',' + de[1].toFixed(5) + ':' +
+      (paragem ? paragem.lat.toFixed(5) + ',' + paragem.lon.toFixed(5) + ':' : '') +
       dest.lat.toFixed(5) + ',' + dest.lon.toFixed(5) + '/json?key=' + KEY_TT +
-      '&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&routeRepresentation=polyline&instructionsType=text&sectionType=traffic&sectionType=speedLimit&maxAlternatives=1');
+      '&traffic=true&travelMode=car&routeType=fastest&computeTravelTimeFor=all&routeRepresentation=polyline&instructionsType=text&sectionType=traffic&sectionType=speedLimit' + (paragem ? '' : '&maxAlternatives=1'));
     const rts = (j.routes || []).map(montaRota).filter(Boolean);
     if (!rts.length) throw new Error('sem rota');
     // atualização de 5 em 5 min: fica na rota que estás a seguir (mesmo que tenhas escolhido a alternativa)
@@ -1504,7 +1649,7 @@ async function calcRota(ajusta, refaz, mantem) {
     const outra = rts.length > 1 ? rts[1 - iP] : null;
     nova.gi = 0; nova.nextTr = null;
     route = nova;
-    routeAlt = (outra && parecida(outra, nova) < 0.8) ? outra : null; // quase igual: não vale a pena mostrar
+    routeAlt = (!paragem && outra && parecida(outra, nova) < 0.8) ? outra : null; // quase igual: não vale a pena mostrar
     routeT = Date.now(); offCnt = 0; progT = 0;
     desenhaRotas();
     const pts = route.pts;
@@ -1639,6 +1784,7 @@ function mostraRota(rest) {
   if (dest && dest.nome) n.push(dest.nome.slice(0, 70));
   if (route.atraso >= 120) n.push('+' + fmtMin(route.atraso) + ' por trânsito');
   if (route.nextTr) n.push(route.nextTr);
+  if (paragem) n.push('☕ ' + paragem.nome);
   if (dest && dest.aviso) n.push('⚠ número não encontrado, destino na rua');
   rbn.hidden = !n.length; rbn.textContent = n.join(' · ');
   mostraAlt();
@@ -1667,6 +1813,10 @@ function routeTick(pos, acc) {
   route.trav = trav;
   guiaTick(trav);
   barraTick(trav);
+  if (paragem && geoDist(pos, [paragem.lon, paragem.lat]) < 70) { // chegaste à paragem: o resto da rota já segue para o destino
+    fala(FR ? 'Arrêt atteint.' : 'Chegaste à paragem.');
+    paragemTira();
+  }
   if (rest < 40 && geoDist(pos, [dest.lon, dest.lat]) < 60) {
     rbt.textContent = 'Chegaste ao destino'; rbn.hidden = true;
     return;
@@ -1717,7 +1867,7 @@ function parquesPerto() {
 
 document.getElementById('rbP').addEventListener('click', parquesPerto);
 document.getElementById('rbX').addEventListener('click', () => {
-  route = null; routeAlt = null; dest = null; autoFit = false;
+  route = null; routeAlt = null; dest = null; autoFit = false; paragemTira();
   if (ready) map.getSource('rota-alt').setData({ type: 'FeatureCollection', features: [] });
   if (destMark) { destMark.remove(); destMark = null; }
   if (ready) map.getSource('rota').setData({ type: 'FeatureCollection', features: [] });
