@@ -98,6 +98,14 @@
   #sp button.x { background: #3a4048; }
   #sp #sc { background: #3a4048; padding: 0 12px; font-size: 18px; }
   #sr .it .nm { font-size: 12px; opacity: .7; }
+  /* câmara dentro da app (não abre a app da câmara, que fazia o Android fechar o browser por falta de memória) */
+  #cam { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column; }
+  #camV { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; }
+  #camG { position: absolute; left: 6%; right: 6%; top: 12%; bottom: 22%; border: 2px dashed rgba(255,255,255,.6); border-radius: 10px; pointer-events: none; }
+  #camB { display: flex; gap: 10px; padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px)); background: #14181c; }
+  #camB button { flex: 1; background: #3a4048; color: #fff; border: 0; border-radius: 12px; padding: 14px 8px; font-size: 16px; font-weight: 700; }
+  #camB #camOk { flex: 1.6; background: #1a73e8; }
+  #camB button.x { background: #b3261e; }
   #sp .fav { display: flex; gap: 8px; margin-top: 8px; }
   #sp .fav button { padding: 10px 14px; flex: 1; }
   #sp .fav button.ed { flex: 0 0 auto; padding: 10px 12px; background: #3a4048; }
@@ -208,9 +216,14 @@
   <div><b>Move o mapa até a cruz ficar no destino</b></div>
   <div><button id="pkOk">Confirmar aqui</button><button class="x" id="pkNo">Cancelar</button></div>
 </div>
+<div id="cam" hidden>
+  <video id="camV" playsinline muted autoplay></video>
+  <div id="camG"></div>
+  <div id="camB"><button id="camGal">Galeria</button><button id="camOk">Tirar foto</button><button class="x" id="camX">Cancelar</button></div>
+</div>
 <div id="sp" hidden>
   <div class="lin"><input id="sq" type="search" placeholder="Rua, número, localidade" autocomplete="off" enterkeyhint="search"><button id="sc" title="Ler morada da folha">📷</button><button id="sb">Procurar</button><button class="x" id="sx">X</button></div>
-  <input id="scf" type="file" accept="image/*" capture="environment" hidden>
+  <input id="scf" type="file" accept="image/*" hidden>
   <div class="fav"><button id="fCasa">🏠 Casa</button><button class="ed" id="eCasa">✎</button><button id="fTrab">💼 Trabalho</button><button class="ed" id="eTrab">✎</button></div>
   <button id="sm" style="margin-top:8px;padding:10px 14px">Escolher no mapa</button>
   <button id="lg" style="margin-top:8px;padding:10px 14px">Idioma</button>
@@ -379,6 +392,7 @@ const FR_DICT = [
   [/^🏠 Casa$/, '🏠 Maison'], [/^💼 Trabalho$/, '💼 Travail'],
   ['🏠 Casa · ', '🏠 Maison · '], ['💼 Trabalho · ', '💼 Travail · '],
   ['Outra rota', 'Autre itinéraire'], [/^Usar esta$/, 'Utiliser'], ['mesmo tempo', 'même durée'], ['Rota alterada. ', 'Itinéraire modifié. '],
+  [/^Galeria$/, 'Galerie'], [/^Tirar foto$/, 'Prendre la photo'],
   ['nº ', 'n° ']
 ];
 function frTr(s) {
@@ -1274,16 +1288,54 @@ function moradasDe(lines) {
   });
   return res;
 }
-scBtn.addEventListener('click', () => { scFile.value = ''; scFile.click(); });
+// câmara dentro da app: tira a imagem do vídeo, sem passar pela app da câmara do Android
+const camEl = document.getElementById('cam'), camV = document.getElementById('camV');
+let camStream = null;
+function camFecha() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  camV.srcObject = null; camEl.hidden = true;
+}
+scBtn.addEventListener('click', async () => {
+  sqEl.blur();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { scFile.value = ''; scFile.click(); return; }
+  camEl.hidden = false;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } } });
+    camV.srcObject = camStream;
+    await camV.play().catch(() => {});
+    // focagem contínua, se o telemóvel deixar
+    try { const t = camStream.getVideoTracks()[0]; await t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  } catch (e) {
+    camFecha();
+    ocrMsg(FR ? 'Caméra refusée ou indisponible. Autorisez la caméra pour ce site, ou utilisez la galerie.'
+              : 'Câmara recusada ou indisponível. Autoriza a câmara para este site, ou usa a galeria.');
+    scFile.value = ''; scFile.click();
+  }
+});
+document.getElementById('camX').addEventListener('click', camFecha);
+document.getElementById('camGal').addEventListener('click', () => { camFecha(); scFile.value = ''; scFile.click(); });
+document.getElementById('camOk').addEventListener('click', () => {
+  const w = camV.videoWidth, h = camV.videoHeight;
+  if (!w || !h) return; // a câmara ainda não arrancou
+  const k = Math.min(1, 2000 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(camV, 0, 0, c.width, c.height);
+  camFecha();
+  ocrLe(c);
+});
 scFile.addEventListener('change', async () => {
   const f = scFile.files && scFile.files[0];
   if (!f) return;
   sqEl.blur();
+  try { ocrLe(await ocrReduz(f)); }
+  catch (e) { ocrMsg((FR ? 'La lecture a échoué (' : 'A leitura falhou (') + e.message + ')'); }
+});
+async function ocrLe(img) {
   const m = ocrMsg(FR ? 'Lecture de la feuille…' : 'A ler a folha…');
   let worker = null;
   try {
     const T = await ocrCarrega();
-    const img = await ocrReduz(f);
     worker = await T.createWorker('fra', 1, {
       logger: x => { if (x.status === 'recognizing text') m.textContent = (FR ? 'Lecture de la feuille… ' : 'A ler a folha… ') + Math.round(x.progress * 100) + '%'; }
     });
@@ -1312,8 +1364,9 @@ scFile.addEventListener('change', async () => {
     m.textContent = (FR ? 'La lecture a échoué (' : 'A leitura falhou (') + e.message + ')';
   } finally {
     if (worker) try { await worker.terminate(); } catch (e) {}
+    if (img && img.width) { img.width = 0; img.height = 0; } // liberta a memória da imagem
   }
-});
+}
 // ---- fim da leitura da folha ----
 
 // ---- Casa e Trabalho: um toque para ir; ✎ para guardar ou mudar a morada ----
